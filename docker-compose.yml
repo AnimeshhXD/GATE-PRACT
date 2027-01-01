@@ -1,0 +1,86 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: gate_mock
+      POSTGRES_USER: gate
+      POSTGRES_PASSWORD: gate
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gate -d gate_mock"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gate:gate@db:5432/gate_mock}
+      PYQ_DIRECTORY: /data/CS
+      SYLLABUS_PATH: /data/syllabus/CS_GATE2027_Syllabus.pdf
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_FREE_TIER: ${LLM_FREE_TIER:-true}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_hash}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
+      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-3}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_TOKEN_SECRET: ${APP_TOKEN_SECRET:-}
+      DAILY_GENERATION_JOB_CAP: ${DAILY_GENERATION_JOB_CAP:-10}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.88}
+      RECENT_YEAR_DECAY: ${RECENT_YEAR_DECAY:-0.85}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    volumes:
+      - "${GATE_PYQ_DIR:-../CS}:/data/CS:ro"
+      - "${GATE_SYLLABUS_FILE:-./CS_GATE2027_Syllabus.pdf}:/data/syllabus/CS_GATE2027_Syllabus.pdf:ro"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gate:gate@db:5432/gate_mock}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_FREE_TIER: ${LLM_FREE_TIER:-true}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_hash}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
+      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-3}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.88}
+      RECENT_YEAR_DECAY: ${RECENT_YEAR_DECAY:-0.85}
+      GENERATION_QUEUE_LIMIT: ${GENERATION_QUEUE_LIMIT:-10}
+      GENERATION_WORKER_POLL_SECONDS: ${GENERATION_WORKER_POLL_SECONDS:-2}
+      GENERATION_JOB_LEASE_SECONDS: ${GENERATION_JOB_LEASE_SECONDS:-900}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000/api
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
