@@ -20,16 +20,16 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gate:gate@db:5432/gate_mock}
       PYQ_DIRECTORY: /data/CS
       SYLLABUS_PATH: /data/syllabus/CS_GATE2027_Syllabus.pdf
-      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai_compatible}
       LLM_FREE_TIER: ${LLM_FREE_TIER:-true}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_hash}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
-      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-3}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-gemini-3.1-flash-lite}
+      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-1}
       APP_PASSWORD: ${APP_PASSWORD:-}
       APP_TOKEN_SECRET: ${APP_TOKEN_SECRET:-}
       DAILY_GENERATION_JOB_CAP: ${DAILY_GENERATION_JOB_CAP:-10}
@@ -52,16 +52,16 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://gate:gate@db:5432/gate_mock}
-      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai_compatible}
       LLM_FREE_TIER: ${LLM_FREE_TIER:-true}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_hash}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
-      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-3}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-gemini-3.1-flash-lite}
+      GENERATION_CONCURRENCY: ${GENERATION_CONCURRENCY:-1}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
       SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.88}
       RECENT_YEAR_DECAY: ${RECENT_YEAR_DECAY:-0.85}

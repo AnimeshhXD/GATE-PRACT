@@ -1,6 +1,6 @@
 # CS Mock Exam
 
-A local React/Vite and FastAPI study application that ingests the supplied GATE CS previous-year papers and the official GATE 2027 CS syllabus, computes a versioned pattern profile, and builds verified, non-repeating mock exams. It is an independent practice tool and does not use official logos or branding.
+A React/Vite and FastAPI study application that ingests user-provided, authorized GATE CS previous-year papers and the official GATE 2027 CS syllabus, computes a versioned pattern profile, and builds verified, non-repeating mock exams. It is an independent practice tool and does not use official logos or branding.
 
 ## Architecture
 
@@ -21,32 +21,27 @@ PostgreSQL tables store source documents, syllabus topics, every extracted PYQ, 
 
 ## Run with Docker Compose
 
-1. Choose a generation provider:
-
-   - **Local/no API key:** install Ollama for Windows and download the local model:
-
-     ```powershell
-     winget install Ollama.Ollama
-     ollama pull qwen3:8b
-     ```
-
-     Leave Ollama running. Model inference runs on this machine; no API key or hosted LLM is required. The 8B model download is about 5.2 GB and needs additional system and GPU memory while running.
-   - **Gemini API:** set `LLM_PROVIDER=openai_compatible`, `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `LLM_API_KEY` to a Gemini API key, `LLM_MODEL=gemini-3.5-flash-lite`, and `LLM_FALLBACK_MODEL=gemini-3.1-flash-lite`. The fallback is tried after a retryable primary-model error (rate limit, temporary server failure, timeout, or connection failure). Gemini's [free tier](https://ai.google.dev/gemini-api/docs/pricing) may use prompts and responses to improve Google's products; do not send private user data.
-   - **OpenRouter:** set `LLM_PROVIDER=openai_compatible`, `OPENAI_BASE_URL=https://openrouter.ai/api/v1`, `OPENAI_API_KEY` to your OpenRouter key, and `LLM_MODEL` to the exact model ID shown by OpenRouter. Choose a model that supports structured JSON output.
-2. Copy `.env.example` to `.env`; set `GATE_PYQ_DIR` to your authorized PYQ folder and `GATE_SYLLABUS_FILE` to your local syllabus PDF. Source PDFs are intentionally not committed; provide material you have the right to use. Set a strong, private `APP_PASSWORD` and a separate random `APP_TOKEN_SECRET`; keep them and the provider API key only in `.env` and do not share or commit them.
-   Sign in at `http://localhost:5173` with `APP_PASSWORD` only (no username). This is a single shared-access deployment: every signed-in session uses the same corpus, attempts, and review queue. Failed sign-ins are rate-limited. Hosted PDF page-image review requires durable uploaded/object storage, and generation can fail a slot if no candidate passes verification; incomplete exams are never exposed.
-   The default `OLLAMA_BASE_URL` lets the Docker API reach Ollama on the Windows host. For local (non-Docker) API development, use `OLLAMA_BASE_URL=http://localhost:11434`.
+1. The default configuration uses the **Gemini API**. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey). The example config uses `gemini-3.5-flash-lite`, with `gemini-3.1-flash-lite` as a retry fallback. Keep `LLM_API_KEY` set to your Gemini key. `OPENAI_BASE_URL` is only the OpenAI-compatible API endpoint setting; it points to Google's Gemini service here, and does not mean an OpenAI key is used. Gemini's [free-tier terms and quotas](https://ai.google.dev/gemini-api/docs/pricing) can change; prompts and responses may be used to improve Google's products, so do not send private user data.
+2. Copy `.env.example` to `.env`, then set `LLM_API_KEY` to your Gemini key. Set `GATE_PYQ_DIR` to your authorized PYQ folder and `GATE_SYLLABUS_FILE` to your local syllabus PDF. Source PDFs are intentionally not committed; provide material you have the right to use. Replace `APP_PASSWORD` with a private, memorable passphrase (for example, several unrelated words joined with hyphens) and keep the separate `APP_TOKEN_SECRET` random and private. Never reuse your Gemini key as the app password or commit `.env`.
 3. Start the stack with `docker compose up --build`.
-4. Open `http://localhost:5173`, or the API docs at `http://localhost:8000/docs`.
-5. Ingest the source material with PowerShell:
+4. Open `http://localhost:5173` and sign in with `APP_PASSWORD` only (no username). This is a single shared-access deployment: every signed-in session uses the same corpus, attempts, and review queue. Failed sign-ins are rate-limited. Click **Load subjects and topics** to ingest the mounted syllabus and PYQs, then review any flagged documents/questions before generating a mock. The API docs are at `http://localhost:8000/docs`.
+   Hosted PDF page-image review requires durable uploaded/object storage, and generation can fail a slot if no candidate passes verification; incomplete exams are never exposed.
 
-   ```powershell
-   Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/ingest -ContentType 'application/json' -Body '{}'
-   ```
+The `.env.example` defaults to Gemini with concurrency 1 to reduce free-tier rate-limit failures. You can raise `GENERATION_CONCURRENCY` for higher throughput if your Gemini quota allows it. Other supported choices:
 
-The first ingestion reads the source files mounted read-only from `GATE_PYQ_DIR` and `CS_GATE2027_Syllabus.pdf`. Re-running ingestion is safe for unchanged document paths. The profile is versioned; inspect it at `/api/analysis`. The Review queue displays low-confidence/incomplete question parses and documents requiring OCR.
+- **Local Ollama:** install Ollama for Windows and download a model:
 
-Mock generation is queued in PostgreSQL and processed by the separate `worker` service. The API returns `202 Accepted` immediately; the UI polls progress and can resume polling after a browser refresh. Verified questions and progress are committed slot by slot, so a restarted worker resumes at the last completed slot after its lease expires. This avoids holding a Render web request open for the many authoring, solving, and verification calls. Independent question author/solver pairs run with bounded concurrency (`GENERATION_CONCURRENCY`, default 3, maximum 4); database duplicate checks and progress commits remain serialized. Concurrency improves hosted-model throughput without reducing verification. It does not remove provider quota limits; one worker handles one mock job at a time. The queue limit and worker lease are configurable with `GENERATION_QUEUE_LIMIT` and `GENERATION_JOB_LEASE_SECONDS`.
+  ```powershell
+  winget install Ollama.Ollama
+  ollama pull qwen3:8b
+  ```
+
+  Leave Ollama running. In `.env`, set `LLM_PROVIDER=ollama` and `LLM_MODEL=qwen3:8b`; inference stays on your computer without a Gemini API key. The 8B model download is about 5.2 GB and needs additional system and GPU memory. For non-Docker API development, use `OLLAMA_BASE_URL=http://localhost:11434`.
+- **OpenRouter:** set `LLM_PROVIDER=openai_compatible`, `OPENAI_BASE_URL=https://openrouter.ai/api/v1`, `OPENAI_API_KEY` to your OpenRouter key, and `LLM_MODEL` to a model ID that supports structured JSON output.
+
+The first ingestion reads the source files mounted read-only from `GATE_PYQ_DIR` and `GATE_SYLLABUS_FILE`. Re-running ingestion is safe for unchanged document paths. The profile is versioned; inspect it in the Analysis page. The Review queue displays low-confidence/incomplete question parses and documents requiring OCR.
+
+Mock generation is queued in PostgreSQL and processed by the separate `worker` service. The API returns `202 Accepted` immediately; the UI polls progress and can resume polling after a browser refresh. Verified questions and progress are committed slot by slot, so a restarted worker resumes at the last completed slot after its lease expires. This avoids holding a Render web request open for the many authoring, solving, and verification calls. Independent question author/solver pairs run with bounded concurrency (`GENERATION_CONCURRENCY`, default maximum 4; 1 in the local Gemini example and 3 in the Render Blueprint); database duplicate checks and progress commits remain serialized. Concurrency improves hosted-model throughput without reducing verification. It does not remove provider quota limits; one worker handles one mock job at a time. The queue limit and worker lease are configurable with `GENERATION_QUEUE_LIMIT` and `GENERATION_JOB_LEASE_SECONDS`.
 
 ## Local development
 
@@ -65,13 +60,18 @@ npm ci
 npm run dev
 ```
 
-`DATABASE_URL`, source paths, provider settings, similarity threshold, recency decay, model names, CORS origins, and database pool settings are configurable through environment variables. `LLM_PROVIDER=ollama` uses a local Ollama model for question authoring and independent solving, with zero API cost. `LLM_PROVIDER=openai_compatible` is an optional hosted alternative and accepts `LLM_API_KEY` (or the legacy `OPENAI_API_KEY`). Set `LLM_FALLBACK_MODEL` to try another model on transient/rate-limit failures. `EMBEDDING_PROVIDER=local_hash` is a deterministic feature-hash embedding and requires no key; `openai_compatible` embeddings use `OPENAI_API_KEY`. The application reuses pooled HTTP connections, and duplicate checks query PostgreSQL directly rather than transferring every stored embedding into Python.
+`DATABASE_URL`, source paths, provider settings, similarity threshold, recency decay, model names, CORS origins, and database pool settings are configurable through environment variables. Gemini is the default hosted provider and uses `LLM_API_KEY`; `LLM_FALLBACK_MODEL` is tried after transient/rate-limit failures. `LLM_PROVIDER=ollama` uses a local Ollama model with zero API cost. `EMBEDDING_PROVIDER=local_hash` is deterministic and requires no key; optional OpenAI-compatible embeddings use `OPENAI_API_KEY`. The application reuses pooled HTTP connections, and duplicate checks query PostgreSQL directly rather than transferring every stored embedding into Python.
 
 ## Render deployment
 
-The root `render.yaml` defines a Render Postgres database, FastAPI web service, background generation worker, and static frontend. Connect the repository to Render and apply the Blueprint. The API health check includes a live database query, and Render's `postgres://`/`postgresql://` URLs are normalized to the installed psycopg driver.
+The root `render.yaml` defines a Render Postgres database, FastAPI web service, background generation worker, and static frontend. To deploy:
 
-The Blueprint is configured for Gemini's OpenAI-compatible endpoint with `gemini-3.5-flash-lite` as primary and `gemini-3.1-flash-lite` as fallback; set `LLM_API_KEY`, `APP_PASSWORD`, and `APP_TOKEN_SECRET` as Render secrets. Confirm current Gemini model availability and quotas in AI Studio. The API uses a shared-password sign-in and a persisted daily generation-job cap (`DAILY_GENERATION_JOB_CAP`, default 10); it does not provide separate user accounts or per-user ownership, so all signed-in users share the same exam data. Local Ollama remains the no-key development option, but a Render service cannot reach Ollama running on your Windows computer. To avoid a provider API key in production, run Ollama on a separately hosted machine with a securely reachable endpoint and set `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL`, and `LLM_MODEL` on both the API and worker services. Never expose an unauthenticated Ollama endpoint to the public internet.
+1. In Render, create a **Blueprint** from `AnimeshhXD/GATE-PRACT` and apply the repository's `render.yaml`. This creates `gate-cs-db`, `gate-cs-api`, `gate-cs-worker`, and `gate-cs-frontend`. Review the plan and current price before applying; Gemini's free API tier does not make the Render services free.
+2. Set `LLM_API_KEY` to your Gemini key on **both** `gate-cs-api` and `gate-cs-worker` (both make model calls). Set `APP_PASSWORD` to a different private, memorable passphrase on `gate-cs-api`; it is the shared sign-in password for everyone. Set `APP_TOKEN_SECRET` on the API to a randomly generated secret (for example, `python -c "import secrets; print(secrets.token_urlsafe(48))"`). Never reuse the local password or Gemini key as the token secret. Keep all three values in Render's secret environment-variable settings, not in GitHub.
+3. Wait for the database and all three services to finish deploying. Open the `gate-cs-frontend` URL and sign in with the `APP_PASSWORD` you set for the API. The frontend and API URLs are preconfigured in `render.yaml`; if you rename services or use a custom domain, update `CORS_ORIGINS` and `VITE_API_URL` to match.
+4. The source PDFs and corpus are not included in GitHub or mounted in Render. For initial ingestion, follow the local-to-Render database import procedure below. The API health check includes a live database query, and Render's `postgres://`/`postgresql://` URLs are normalized to the installed psycopg driver.
+
+The shared-password login is not per-user authentication: signed-in users share the same corpus, attempts, review queue, and daily job cap (`DAILY_GENERATION_JOB_CAP`, default 10). Local Ollama cannot be reached from Render; use Gemini there unless you provide a separately hosted, securely reachable Ollama endpoint. Never expose an unauthenticated Ollama endpoint to the public internet.
 
 The Render database is separate from the local Compose volume. To populate it from the supplied files, temporarily allow your trusted client IP in the Render database's IP allow list, set `DATABASE_URL` in the local `.env` to its external connection string, then run `docker compose up --build api web` (not the worker) and ingest/review through the local UI; restore the private allow list and local `DATABASE_URL` afterward. Local Docker still mounts the PDFs, so source-page review works during this import. The hosted container does not contain those PDFs, so hosted source-page image review requires durable uploaded/object storage. Render services are internet reachable: use unique strong secrets, keep the shared password private, and review the daily job cap before exposing the app. Render service and database plans may incur charges; verify current pricing before applying the Blueprint.
 
